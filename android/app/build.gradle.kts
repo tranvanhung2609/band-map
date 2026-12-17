@@ -10,7 +10,7 @@ android {
         applicationId = "app.bandmap"
         minSdk = 26
         targetSdk = 35
-        // CI đặt từ tag (vd. v1.2.0 → versionName 1.2.0, versionCode = số lần chạy); build tay thì dùng mặc định
+        // CI đặt từ tag (vd. v1.2.0 → versionName 1.2.0, versionCode = 100 + số lần chạy, để luôn cao hơn các bản cũ); build tay thì dùng mặc định
         versionCode = (System.getenv("BANDMAP_VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("BANDMAP_VERSION_NAME") ?: "2.0.0"
     }

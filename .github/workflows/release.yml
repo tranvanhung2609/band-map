@@ -43,7 +43,7 @@ jobs:
           TAG="${GITHUB_REF_NAME#v}"
           if [[ "$GITHUB_REF" != refs/tags/* ]]; then TAG="0.0.${GITHUB_RUN_NUMBER}"; fi
           echo "name=$TAG" >> "$GITHUB_OUTPUT"
-          echo "code=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "code=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
 
       # `secrets` không dùng được trong `if` của bước, nên kiểm tra trong shell và trả đường dẫn qua output
       - name: Keystore (nếu có secrets)
