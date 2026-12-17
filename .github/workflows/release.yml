@@ -1,0 +1,113 @@
+# Build APK khi đẩy tag vX.Y.Z và đính kèm vào GitHub Release.
+# App band (assets/bandmap.rpk) đã đóng gói sẵn trong kho, nên CI không cần aiot-toolkit hay khoá ký RPK.
+# Ký release: đặt secrets KEYSTORE_B64 (keystore mã hoá base64), KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD.
+# Không có secrets thì APK ký bằng khoá debug của CI (cài được, nhưng phải gỡ bản ký khoá khác trước).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Runner ubuntu-latest có sẵn Android SDK (ANDROID_HOME); chỉ cần chấp nhận giấy phép và cài đúng platform/build-tools
+      - name: Android SDK
+        run: |
+          # cmdline-tools trên runner có thể là latest/ hoặc 16.0/: lấy bản có sẵn; platform 35 thường đã cài nên lỗi ở đây không chặn build
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | tail -1)
+          echo "sdkmanager: $SDKM"
+          if [ -n "$SDKM" ]; then
+            yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+            "$SDKM" --install "platforms;android-35" "build-tools;35.0.0" > /dev/null 2>&1 || echo "cài SDK lỗi, dùng bản có sẵn"
+          fi
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Phiên bản từ tag
+        id: ver
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF" != refs/tags/* ]]; then TAG="0.0.${GITHUB_RUN_NUMBER}"; fi
+          echo "name=$TAG" >> "$GITHUB_OUTPUT"
+          echo "code=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+      # `secrets` không dùng được trong `if` của bước, nên kiểm tra trong shell và trả đường dẫn qua output
+      - name: Keystore (nếu có secrets)
+        id: ks
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          # Kiểm tra secrets ngay ở đây: sai thì báo rõ secret nào, khỏi chờ Gradle build xong mới lỗi ở bước ký
+          fail() { echo "::error title=Secrets ký APK::$1"; exit 1; }
+          if [ -n "$KS_B64" ]; then
+            [ -n "$KS_PASS" ] || fail "Có KEYSTORE_B64 nhưng thiếu KEYSTORE_PASSWORD"
+            [ -n "$KS_ALIAS" ] || fail "Có KEYSTORE_B64 nhưng thiếu KEY_ALIAS"
+            [ -n "$KEY_PASS" ] || fail "Có KEYSTORE_B64 nhưng thiếu KEY_PASSWORD"
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks" || fail "KEYSTORE_B64 không phải base64 hợp lệ (chỉ dán phần sau dấu =)"
+            keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass:env KS_PASS > /dev/null 2>&1 \
+              || fail "Không mở được keystore: KEYSTORE_PASSWORD sai hoặc KEYSTORE_B64 hỏng"
+            keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass:env KS_PASS -alias "$KS_ALIAS" > /dev/null 2>&1 \
+              || fail "KEY_ALIAS không có trong keystore"
+            [ "$KEY_PASS" = "$KS_PASS" ] || echo "::warning title=Secrets ký APK::KEY_PASSWORD khác KEYSTORE_PASSWORD; keystore PKCS12 cần hai giá trị giống nhau"
+            # Mi Fitness chỉ chuyển tin khi APK và RPK ký cùng chứng chỉ (lệch → SIGNATURE_VERIFY_FAILED, band không nhận gì)
+            keytool -exportcert -keystore "$RUNNER_TEMP/release.jks" -storepass:env KS_PASS -alias "$KS_ALIAS" > "$RUNNER_TEMP/release.der" 2>/dev/null
+            python3 -c 'import sys,zipfile; d=open(sys.argv[1],"rb").read(); sys.exit(not d or d not in zipfile.ZipFile(sys.argv[2]).read("META-INF/CERT"))' "$RUNNER_TEMP/release.der" android/app/src/main/assets/bandmap.rpk \
+              || fail "bandmap.rpk ký khác khoá với APK: đặt PEM của khoá release vào rpk/sign/release rồi build lại RPK"
+            echo "path=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
+          else
+            echo "Không có KEYSTORE_B64: ký bằng khoá debug"
+            echo "path=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build APK
+        working-directory: android
+        shell: bash # bật pipefail, để lỗi Gradle không bị tee che mất
+        env:
+          BANDMAP_VERSION_NAME: ${{ steps.ver.outputs.name }}
+          BANDMAP_VERSION_CODE: ${{ steps.ver.outputs.code }}
+          BANDMAP_KEYSTORE: ${{ steps.ks.outputs.path }}
+          BANDMAP_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          BANDMAP_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          BANDMAP_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          # Lỗi thì đưa phần "What went wrong" ra annotation, khỏi phải mở log đầy đủ
+          if ! ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+            # awk đọc hết đầu vào; dùng head thì sed chết vì ống đóng sớm (exit 4) và lỗi thật bị che
+            MSG=$(grep -E '^e: |error: ' "$RUNNER_TEMP/gradle.log" | awk 'NR<=10'; awk '/^\* What went wrong:/{f=1} f&&n<30{print; n++} /^\* Try:/{f=0}' "$RUNNER_TEMP/gradle.log") || true
+            MSG="${MSG//'%'/%25}"; MSG="${MSG//$'\r'/}"; MSG="${MSG//$'\n'/%0A}"
+            echo "::error title=Gradle::$MSG"
+            exit 1
+          fi
+          cp app/build/outputs/apk/release/app-release.apk "../BandMap-${BANDMAP_VERSION_NAME}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BandMap-${{ steps.ver.outputs.name }}
+          path: BandMap-*.apk
+
+      - name: GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            BandMap-*.apk
+            android/app/src/main/assets/bandmap.rpk
+          generate_release_notes: true

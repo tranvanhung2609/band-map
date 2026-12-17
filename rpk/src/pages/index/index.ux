@@ -1,0 +1,315 @@
+<template>
+  <div class="page">
+    <!-- ===== Chế độ bản đồ: ảnh 212×400 phủ gần hết, giờ đè lên trên, panel chỉ dẫn ở dưới ===== -->
+    <stack class="mapwrap" if="{{ img }}">
+      <image class="map" src="{{ img }}" oncomplete="imgOk" onerror="imgErr"></image>
+      <div class="clockbox" if="{{ cfg.clock }}"><text class="clock-m">{{ clock }}</text></div>
+      <div class="sidebox" if="{{ cfg.speed && on }}">
+        <div class="{{ lim ? 'lim-m' : 'lim-m lim-off' }}"><text class="{{ lim ? 'lim-mt' : 'lim-mt lim-t-off' }}">{{ lim || '--' }}</text></div>
+        <div class="spdbox"><text class="spd-m">{{ spd >= 0 ? spd : 0 }}</text><text class="unit-m">km/h</text></div>
+      </div>
+      <div class="panel">
+        <div class="row">
+          <image class="icon-s" src="{{ icon }}" if="{{ icon }}"></image>
+          <text class="dist-s">{{ dist }}</text>
+        </div>
+        <text class="ins-s">{{ street || ins }}</text>
+        <text class="eta-s" style="font-size: {{ etaSz - 3 }}px;" if="{{ cfg.eta && eta }}"><span class="eta-g">{{ etaTime }}</span><span class="eta-d">{{ etaRest }}</span></text>
+        <div class="bar-s"><div class="bar-fill" style="width: {{ Math.round(progPx * 100 / 172) }}px;"></div></div>
+      </div>
+    </stack>
+
+    <!-- ===== Chế độ chữ (mặc định): màn chính đúng 520px, danh sách bước nằm dưới (vuốt lên để xem) ===== -->
+    <div class="main" if="{{ !img }}">
+      <text class="clock" if="{{ cfg.clock }}">{{ clock }}</text>
+      <div class="head">
+        <image class="icon" src="{{ icon }}" if="{{ icon }}" onerror="iconErr"></image>
+        <!-- logo chỉ ở màn chờ; đang dẫn đường mà chưa có mũi tên thì để trống, không hiện logo cho khỏi nhầm là chỉ dẫn -->
+        <image class="logo" src="/common/logo_nav.png" if="{{ !icon && !on }}"></image>
+      </div>
+      <!-- chưa có khoảng cách (Google Maps còn xa chỗ rẽ): bỏ ô này, chỉ dẫn dồn lên -->
+      <text class="dist" style="font-size: {{ sz.dist }}px;" if="{{ on && dist }}">{{ dist }}</text>
+      <!-- theo Google Maps (src g): chỉ dẫn tô xanh -->
+      <text class="{{ src === 'g' ? 'ins ins-g' : 'ins' }}" style="font-size: {{ sz.ins }}px;" if="{{ on }}">{{ ins }}</text>
+      <text class="street" style="font-size: {{ sz.street }}px;" if="{{ on }}">{{ street && street !== ins ? street : ' ' }}</text>
+      <!-- biển giới hạn + tốc độ: luôn có chỗ khi đang dẫn đường (biển mờ khi chưa biết giới hạn) -->
+      <div class="{{ (src === 'g' && !lim) ? 'speed speed-c' : 'speed' }}" if="{{ cfg.speed && on }}">
+        <!-- theo Google Maps chưa biết giới hạn: bỏ biển, tốc độ ra giữa -->
+        <div class="{{ lim ? 'lim' : 'lim lim-off' }}" if="{{ lim || src !== 'g' }}"><text class="{{ lim ? 'lim-t' : 'lim-t lim-t-off' }}">{{ lim || '--' }}</text></div>
+        <div class="spd-box">
+          <text class="spd">{{ spd >= 0 ? spd : 0 }}</text>
+          <text class="unit">km/h</text>
+        </div>
+      </div>
+      <div class="idle" if="{{ !on }}">
+        <!-- màn chờ: "Đã kết nối" (xanh ngọc) + "Chọn điểm đến trên điện thoại"; "Đã dừng" khi vừa dừng -->
+        <text class="{{ ins === 'Đã kết nối' ? 'idle-t idle-ok' : 'idle-t' }}">{{ ins || 'BandMap' }}</text>
+        <text class="idle-s" if="{{ street }}">{{ street }}</text>
+        <text class="state" if="{{ !ins }}">{{ state }}</text>
+      </div>
+      <text class="eta" style="font-size: {{ etaSz }}px;" if="{{ cfg.eta && eta }}"><span class="eta-g">{{ etaTime }}</span><span class="eta-d">{{ etaRest }}</span></text>
+      <div class="bar" if="{{ on }}"><div class="bar-fill" style="width: {{ progPx }}px;"></div></div>
+      <!-- bước kế tiếp (sau bước đang chỉ dẫn), tận dụng khoảng trống dưới cùng; steps[0] là bước đang hiện -->
+      <div class="next" if="{{ on && steps.length > 1 }}">
+        <image class="next-ic" src="{{ '/common/t_' + steps[1].i + '.png' }}"></image>
+        <text class="next-t">Sau đó: {{ steps[1].t }}</text>
+      </div>
+      <image class="chev" src="/common/chev.png" if="{{ on && steps.length }}"></image>
+    </div>
+    <!-- các bước tiếp theo (vuốt lên) -->
+    <div class="steps" if="{{ !img && on && steps.length }}">
+      <div class="step" for="{{ steps }}">
+        <image class="step-ic" src="{{ '/common/t_' + $item.i + '.png' }}"></image>
+        <div class="step-txt">
+          <text class="step-t">{{ $item.t }}</text>
+          <text class="step-d">{{ $item.d }}</text>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import interconnect from '@system.interconnect'
+import file from '@system.file'
+import vibrator from '@system.vibrator'
+import brightness from '@system.brightness'
+
+/*
+ * Trang chính BandMap trên band. Giao thức (mỗi tin ≤ 4096 byte):
+ *   {type:'nav', ins, dist, street, eta, prog?, vib?, icon?}  chỉ dẫn; icon = PNG 16 mức xám base64 → ghi file rồi hiện
+ *   {type:'steps', l:[{i,t,d}]}                   các bước tiếp theo → danh sách thẻ dưới chevron (trang cuộn)
+ *   {type:'spd', v}                               tốc độ km/h (GPS điện thoại)
+ *   {type:'cfg', scale, clock, eta, speed, keepOn, mode} cấu hình hiển thị; keepOn = giữ màn hình sáng; mode 'text' bỏ ảnh bản đồ ngay
+ *   {type:'frame', id, n, i, w, h, len, d}        ảnh bản đồ 212×520 (chế độ bản đồ, panel mờ đè 120 px dưới), mảnh ≤ 2400 ký tự → internal://files/mapN.png
+ *   {type:'hello'}                                thử kênh → trả echo
+ * Khi đang dẫn đường (có dist) vuốt phải/back bị chặn (onBackPress trả true) để không thoát nhầm;
+ * hết dẫn đường thì vuốt thoát bình thường. Trả lời (chỉ tới điện thoại khi nối trực tiếp): navok | cfgok | img | echo.
+ */
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+function b64decode(s) {
+  const lookup = {}
+  for (let i = 0; i < 64; i++) lookup[B64[i]] = i
+  let pad = 0
+  if (s.endsWith('==')) pad = 2; else if (s.endsWith('=')) pad = 1
+  const out = new Uint8Array((s.length * 3) / 4 - pad)
+  let o = 0
+  for (let i = 0; i < s.length; i += 4) {
+    const a = lookup[s[i]], b = lookup[s[i + 1]], c = lookup[s[i + 2]], d = lookup[s[i + 3]]
+    out[o++] = (a << 2) | (b >> 4)
+    if (o < out.length) out[o++] = ((b & 15) << 4) | (c >> 2)
+    if (o < out.length) out[o++] = ((c & 3) << 6) | d
+  }
+  return out
+}
+function pad2(n) { return (n < 10 ? '0' : '') + n }
+const BASE = { dist: 52, ins: 22, street: 18 }
+const BAR_W = 172
+
+export default {
+  private: {
+    state: 'chờ điện thoại…',
+    clock: '',
+    img: '',
+    ins: '',
+    dist: '',
+    street: '',
+    eta: '',
+    etaTime: '',
+    etaRest: '',
+    etaSz: 18,
+    icon: '',
+    iconSlot: 0,
+    on: false,
+    src: '',
+    spd: -1,
+    lim: '',
+    steps: [],
+    progPx: 0,
+    cfg: { clock: true, eta: true, speed: true, keepOn: true },
+    keptOn: false,
+    visible: true,
+    sz: { dist: BASE.dist, ins: BASE.ins, street: BASE.street },
+    conn: null,
+    frameId: -1,
+    parts: [],
+    got: 0,
+    count: 0,
+    slot: 0,
+    via: '',
+    timer: null
+  },
+  onReady() {
+    this.createConn(); this.tick(); this.timer = setInterval(() => this.tick(), 5000)
+    // xoá tệp của bản cũ (map0/map1, icon0..7) để không còn ảnh cũ trong bộ nhớ
+    const olds = ['map0', 'map1', 'icon0', 'icon1', 'icon2', 'icon3', 'icon4', 'icon5', 'icon6', 'icon7']
+    olds.forEach((n) => { try { file.delete({ uri: 'internal://files/' + n + '.png' }) } catch (e) {} })
+  },
+  onShow() { this.visible = true; if (!this.conn) this.createConn(); this.tick(); this.keepScreen(this.cfg.keepOn && this.on) },
+  onHide() { this.visible = false; this.keepScreen(false) },
+  onDestroy() { if (this.timer) clearInterval(this.timer); this.keepScreen(false) },
+  /** Chặn vuốt thoát khi đang dẫn đường. */
+  onBackPress() { return this.on },
+  keepScreen(on) {
+    // bật thì gọi lại mỗi lần: thông báo chen vào làm hệ thống bỏ cờ giữ sáng mà trang không nhận onHide
+    if (!on && !this.keptOn) return
+    this.keptOn = on
+    try { brightness.setKeepScreenOn({ keepScreenOn: on }) } catch (e) {}
+  },
+  tick() {
+    const d = new Date(); this.clock = pad2(d.getHours()) + ':' + pad2(d.getMinutes())
+    if (this.visible && this.cfg.keepOn && this.on) this.keepScreen(true)
+  },
+  createConn() {
+    this.conn = interconnect.instance()
+    this.conn.onmessage = (res) => { this.handle(res && res.data !== undefined ? res.data : res) }
+    this.conn.onopen = () => { this.state = 'đã nối điện thoại' }
+    this.conn.onclose = (res) => { this.state = 'mất kết nối' + (res && res.code !== undefined ? ' ' + res.code : '') }
+    this.conn.onerror = (res) => { this.state = 'lỗi' + (res && res.code !== undefined ? ' ' + res.code : '') }
+    this.state = 'chờ điện thoại…'
+  },
+  handle(raw) {
+    this.count += 1
+    let m = raw
+    if (typeof raw === 'string') { try { m = JSON.parse(raw) } catch (e) { m = { type: 'text', text: raw } } }
+    if (!m || !m.type) return
+    if (m.type === 'nav') return this.onNav(m)
+    if (m.type === 'steps') { this.steps = Array.isArray(m.l) ? m.l : []; return }
+    if (m.type === 'spd') { this.spd = typeof m.v === 'number' ? m.v : -1; return }
+    if (m.type === 'cfg') return this.onCfg(m)
+    if (m.type === 'frame') return this.onFrame(m)
+    if (m.type === 'hello') return this.reply({ type: 'echo', count: this.count, got: JSON.stringify(m).slice(0, 60) })
+    this.state = 'tin lạ: ' + m.type
+  },
+  onCfg(m) {
+    const s = typeof m.scale === 'number' ? m.scale : 1
+    this.sz = { dist: Math.round(BASE.dist * s), ins: Math.round(BASE.ins * s), street: Math.round(BASE.street * s) }
+    this.cfg = { clock: m.clock !== false, eta: m.eta !== false, speed: m.speed !== false, keepOn: m.keepOn !== false }
+    if (m.mode === 'text') { this.img = '' }   // đổi sang chữ: bỏ ảnh ngay, không chờ khung mới
+    this.keepScreen(this.cfg.keepOn && this.on)
+    this.reply({ type: 'cfgok', scale: s })
+  },
+  onNav(m) {
+    this.ins = m.ins || ''; this.dist = m.dist || ''; this.street = m.street || ''; this.eta = m.eta || ''
+    this.lim = m.lim ? String(m.lim) : ''
+    this.src = m.src || ''
+    this.on = !!(m.on || this.dist)   // đang dẫn đường: có khoảng cách hoặc cờ on (Google Maps còn xa chỗ rẽ)
+    // dòng dài (2h30' · 118 km · 11:45) thì thu chữ để giờ đến không bị cắt
+    this.etaSz = this.eta.length > 24 ? 15 : (this.eta.length > 20 ? 16 : 18)
+    // "12' · 3,4 km · 22:30": phần đầu xanh, phần còn lại xám
+    const i = this.eta.indexOf('·')
+    if (i > 0) { this.etaTime = this.eta.slice(0, i).trim(); this.etaRest = ' ' + this.eta.slice(i).trim() } else { this.etaTime = this.eta; this.etaRest = '' }
+    this.progPx = typeof m.prog === 'number' ? Math.max(0, Math.min(BAR_W, Math.round(m.prog * BAR_W))) : 0
+    if (!this.on) { this.icon = ''; this.img = ''; this.spd = -1; this.steps = [] }
+    this.keepScreen(this.cfg.keepOn && this.on)
+    if (m.vib) { try { vibrator.vibrate({ mode: 'short' }) } catch (e) {} }
+    if (!m.icon) return this.reply({ type: 'navok', dist: this.dist, icon: 'none' })
+    let bytes
+    try { bytes = b64decode(m.icon) } catch (e) { this.icon = 'data:image/png;base64,' + m.icon; return this.reply({ type: 'navok', dist: this.dist, icon: 'data' }) }
+    // xoay vòng 8 tên tệp: ảnh cùng đường dẫn có thể bị cache, đổi tên để mũi tên mới luôn hiện đúng
+    this.iconSlot = (this.iconSlot + 1) % 1000
+    const uri = 'internal://files/i' + this.iconSlot + '.png'
+    const oldIcon = 'internal://files/i' + ((this.iconSlot + 998) % 1000) + '.png'
+    file.writeArrayBuffer({
+      uri: uri,
+      buffer: bytes,
+      success: () => { this.icon = uri; try { file.delete({ uri: oldIcon }) } catch (e) {} ; this.reply({ type: 'navok', dist: this.dist, icon: 'file', len: bytes.length }) },
+      fail: (d, code) => { this.icon = 'data:image/png;base64,' + m.icon; this.reply({ type: 'navok', dist: this.dist, icon: 'data ' + code }) }
+    })
+  },
+  onFrame(m) {
+    if (m.id !== this.frameId) { this.frameId = m.id; this.parts = new Array(m.n); this.got = 0 }
+    if (!this.parts[m.i]) { this.parts[m.i] = m.d; this.got += 1 }
+    if (this.got < m.n) return
+    const b64 = this.parts.join('')
+    this.parts = []
+    this.showFile(b64, m.len)
+  },
+  showFile(b64, len) {
+    let bytes
+    try { bytes = b64decode(b64) } catch (e) { return this.showData(b64, 'decode ' + e) }
+    // tên tệp theo số khung: ảnh cùng đường dẫn bị cache nên ghi đè map0/map1 làm band hiện khung cũ; xoá tệp trước đó cho khỏi đầy
+    this.slot = (this.slot + 1) % 1000
+    const uri = 'internal://files/f' + this.slot + '.png'
+    const old = 'internal://files/f' + ((this.slot + 998) % 1000) + '.png'
+    file.writeArrayBuffer({
+      uri: uri,
+      buffer: bytes,
+      success: () => { this.via = 'file'; this.img = uri; try { file.delete({ uri: old }) } catch (e) {} },
+      fail: (data, code) => { this.showData(b64, 'file ' + code) }
+    })
+  },
+  showData(b64, why) {
+    this.via = 'data(' + why + ')'
+    this.img = 'data:image/png;base64,' + b64
+  },
+  iconErr(e) { this.reply({ type: 'navok', icon: 'imgerr ' + (e && e.code) }) },
+  imgOk(e) { this.reply({ type: 'img', ok: true, via: this.via, id: this.frameId, w: e && e.width, h: e && e.height }) },
+  imgErr(e) { this.img = ''; this.reply({ type: 'img', ok: false, via: this.via, id: this.frameId, code: e && e.code }) },
+  reply(obj) {
+    if (!this.conn) return
+    this.conn.send({ data: obj, success: () => {}, fail: (res, code) => { this.state = 'gửi lỗi ' + code } })
+  }
+}
+</script>
+
+<style>
+.page { flex-direction: column; align-items: center; width: 212px; background-color: #000000; }
+/* ---- chế độ bản đồ ---- */
+.mapwrap { width: 212px; height: 520px; }
+.map { width: 212px; height: 520px; }
+.clockbox { width: 212px; height: 28px; justify-content: center; align-items: center; margin-top: 10px; }
+.clock-m { font-size: 18px; color: #ffffff; background-color: #000000; padding: 2px 12px; border-radius: 14px; }
+.sidebox { flex-direction: column; align-items: center; width: 60px; margin-top: 48px; margin-left: 8px; }
+.lim-m { width: 50px; height: 50px; border-radius: 25px; background-color: #ffffff; border-width: 6px; border-color: #e53935; justify-content: center; align-items: center; }
+.lim-mt { font-size: 20px; color: #000000; font-weight: bold; }
+.spdbox { flex-direction: column; align-items: center; justify-content: center; width: 50px; height: 50px; border-radius: 25px; background-color: #0a84ff; margin-top: 8px; }
+.spd-m { font-size: 20px; color: #ffffff; font-weight: bold; }
+.unit-m { font-size: 9px; color: #ffffff; }
+.panel { flex-direction: column; align-items: center; width: 212px; height: 140px; margin-top: 380px; background-color: rgba(0,0,0,0.7); }
+.row { flex-direction: row; align-items: center; justify-content: center; width: 212px; height: 54px; margin-top: 2px; }
+.icon-s { width: 46px; height: 46px; margin-right: 6px; }
+.dist-s { font-size: 36px; color: #ffffff; font-weight: bold; }
+.ins-s { font-size: 19px; color: #ffffff; width: 180px; height: 26px; text-align: center; lines: 1; text-overflow: ellipsis; }
+.eta-s { font-weight: bold; width: 176px; height: 24px; text-align: center; lines: 1; }
+.bar-s { width: 100px; height: 4px; border-radius: 2px; background-color: #3a3a3c; margin-top: 4px; flex-direction: row; }
+/* ---- chế độ chữ: màn chính đúng 520px (212×520) ---- */
+.main { flex-direction: column; align-items: center; width: 212px; height: 520px; }
+.clock { font-size: 20px; color: #ffffff; margin-top: 34px; height: 26px; }
+.head { flex-direction: column; justify-content: center; align-items: center; width: 212px; height: 96px; }
+.icon { width: 90px; height: 90px; }
+.logo { width: 64px; height: 64px; }
+.dist { color: #ffffff; font-weight: bold; height: 58px; text-align: center; }
+.ins { color: #ffffff; font-weight: bold; width: 206px; text-align: center; lines: 2; text-overflow: ellipsis; height: 68px; line-height: 30px; }
+.street { color: #bbbbbb; width: 200px; text-align: center; lines: 1; text-overflow: ellipsis; height: 24px; }
+.speed { flex-direction: row; align-items: center; justify-content: space-between; width: 212px; height: 58px; margin-top: 16px; padding: 0 26px; }
+.lim { width: 54px; height: 54px; border-radius: 27px; background-color: #ffffff; border-width: 6px; border-color: #e53935; justify-content: center; align-items: center; }
+.lim-off { background-color: #2c2c2e; border-color: #5a5a5e; }
+.lim-t { font-size: 22px; color: #000000; font-weight: bold; }
+.lim-t-off { color: #8e8e93; }
+.spd-box { flex-direction: column; align-items: center; }
+.spd { font-size: 30px; color: #ffffff; font-weight: bold; }
+.unit { font-size: 12px; color: #ffffff; }
+.idle { flex-direction: column; align-items: center; width: 212px; margin-top: 10px; }
+.idle-t { font-size: 22px; color: #ffffff; font-weight: bold; width: 190px; text-align: center; lines: 2; }
+.idle-ok { color: #34d1c4; }
+.idle-s { font-size: 17px; color: #ffffff; width: 190px; text-align: center; lines: 2; margin-top: 6px; }
+.ins-g { color: #4a9eff; }
+.speed-c { justify-content: center; }
+.state { font-size: 14px; color: #8ab4f8; width: 190px; text-align: center; margin-top: 10px; }
+.eta { font-size: 18px; font-weight: bold; width: 206px; text-align: center; lines: 1; margin-top: 12px; height: 26px; }
+.eta-g { color: #34c759; }
+.eta-d { color: #ffffff; }
+.bar { width: 172px; height: 4px; border-radius: 2px; background-color: #3a3a3c; margin-top: 10px; flex-direction: row; }
+.bar-fill { height: 4px; border-radius: 2px; background-color: #34c759; }
+.next { flex-direction: row; align-items: center; justify-content: center; width: 200px; height: 34px; margin-top: 8px; border-radius: 17px; background-color: #1c1c1e; padding: 0 10px; }
+.next-ic { width: 24px; height: 24px; margin-right: 6px; }
+.next-t { font-size: 15px; color: #d0d0d0; lines: 1; text-overflow: ellipsis; }
+.chev { width: 40px; height: 20px; margin-top: 6px; }
+.steps { flex-direction: column; align-items: center; width: 212px; padding: 10px 0 24px 0; }
+.step { flex-direction: row; align-items: center; width: 184px; height: 60px; border-radius: 16px; background-color: #1c1c1e; margin-bottom: 8px; padding: 0 12px; }
+.step-ic { width: 36px; height: 36px; margin-right: 10px; }
+.step-txt { flex-direction: column; width: 124px; }
+.step-t { font-size: 16px; color: #4a9eff; font-weight: bold; lines: 1; text-overflow: ellipsis; }
+.step-d { font-size: 12px; color: #ffffff; }
+</style>

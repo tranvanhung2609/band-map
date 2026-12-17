@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- APK cập nhật tải về cache được chia sẻ cho trình cài hệ thống qua FileProvider -->
+<paths>
+    <cache-path name="cache" path="." />
+</paths>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Giao diện tối: nền đen, thẻ xám đậm, nhấn xanh -->
+    <style name="Theme.BandMap" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">@color/accent</item>
+        <item name="colorOnPrimaryContainer">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#2C2C2E</item>
+        <item name="colorOnSecondaryContainer">#FFFFFF</item>
+        <item name="colorSurface">@color/bg</item>
+        <item name="colorSurfaceContainer">@color/card</item>
+        <item name="colorSurfaceContainerHigh">#2C2C2E</item>
+        <item name="colorOnSurface">#FFFFFF</item>
+        <item name="colorOnSurfaceVariant">#9A9AA0</item>
+        <item name="colorOutline">#3A3A3C</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:windowAnimationStyle">@style/Anim.BandMap.Activity</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.BandMap.Sheet</item>
+    </style>
+
+    <!-- Màn mở lên / đóng xuống nhẹ, cùng nhịp với bảng dưới -->
+    <style name="Anim.BandMap.Activity" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/act_in</item>
+        <item name="android:activityOpenExitAnimation">@anim/act_hold</item>
+        <item name="android:activityCloseEnterAnimation">@anim/act_hold</item>
+        <item name="android:activityCloseExitAnimation">@anim/act_out</item>
+    </style>
+
+    <!-- Bảng dưới (ui/Sheet) thay cho mọi hộp thoại: nền do bg_sheet vẽ -->
+    <style name="ThemeOverlay.BandMap.Sheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.BandMap.Sheet</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="enableEdgeToEdge">true</item>
+        <item name="android:backgroundDimAmount">0.6</item>
+    </style>
+    <style name="Widget.BandMap.Sheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="android:maxWidth">640dp</item>
+        <item name="paddingBottomSystemWindowInsets">false</item>
+    </style>
+</resources>

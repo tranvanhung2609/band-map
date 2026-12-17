@@ -1,0 +1,10 @@
+<script>
+export default {
+  onCreate() {
+    console.log('BandMap created')
+  },
+  onDestroy() {
+    console.log('BandMap destroyed')
+  }
+}
+</script>

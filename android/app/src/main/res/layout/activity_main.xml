@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent">
+    <FrameLayout android:id="@+id/container" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false"/>
+    <!-- thanh tab nổi dạng viên thuốc -->
+    <com.google.android.material.card.MaterialCardView android:id="@+id/tab_card" android:layout_width="match_parent" android:layout_height="58dp" android:layout_gravity="bottom"
+        android:layout_marginStart="28dp" android:layout_marginEnd="28dp" android:layout_marginBottom="10dp"
+        app:cardBackgroundColor="#1C1C1E" app:cardCornerRadius="32dp" app:cardElevation="8dp" app:strokeWidth="1dp" app:strokeColor="#2A2A2C">
+        <app.bandmap.ui.TabBar android:id="@+id/tab_bar" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="6dp"/>
+    </com.google.android.material.card.MaterialCardView>
+</FrameLayout>

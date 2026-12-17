@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/bg">
+    <app.bandmap.ui.GlMap android:id="@+id/map" android:layout_width="match_parent" android:layout_height="match_parent"/>
+
+    <!-- nút lùi -->
+    <ImageView android:id="@+id/back" android:contentDescription="Quay lại" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="16dp" android:layout_marginTop="12dp"
+        android:background="@drawable/bg_round_dark" android:padding="12dp" android:src="@drawable/ic_back" app:tint="#FFFFFF"/>
+
+    <!-- thẻ từ → đến (xem trước tuyến) -->
+    <LinearLayout android:id="@+id/fromto" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_marginStart="76dp" android:layout_marginEnd="16dp" android:layout_marginTop="12dp" android:background="@drawable/bg_card_dark" android:padding="14dp" android:visibility="gone">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_horizontal" android:layout_marginEnd="12dp">
+            <View android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/circle"/>
+            <View android:layout_width="2dp" android:layout_height="26dp" android:background="#555"/>
+            <View android:layout_width="10dp" android:layout_height="10dp" android:background="#FFFFFF"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Vị trí của bạn" android:textColor="@color/accent" android:textSize="16sp"/>
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#444" android:layout_marginTop="8dp" android:layout_marginBottom="8dp"/>
+            <TextView android:id="@+id/to_name" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="16sp" android:maxLines="1" android:ellipsize="end"/>
+        </LinearLayout>
+        <ImageView android:id="@+id/to_clear" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Bỏ điểm đến" android:layout_width="36dp" android:layout_height="36dp" android:padding="8dp" android:src="@drawable/ic_close" app:tint="#FFFFFF" android:layout_gravity="bottom"/>
+    </LinearLayout>
+
+    <!-- ô tốc độ (xem trước) -->
+    <TextView android:id="@+id/speed_box" android:layout_width="64dp" android:layout_height="64dp" android:layout_marginStart="24dp" android:layout_marginTop="130dp"
+        android:background="@drawable/bg_speedbox" android:gravity="center" android:textColor="#111" android:textSize="11sp" android:lineSpacingMultiplier="0.9" android:text="0\nkm/h" android:visibility="gone"/>
+
+    <!-- nút định vị lại -->
+    <ImageView android:id="@+id/locate" android:contentDescription="Về vị trí của tôi" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="end" android:layout_marginEnd="16dp" android:layout_marginTop="200dp"
+        android:background="@drawable/bg_round_dark" android:padding="12dp" android:src="@drawable/ic_locate" app:tint="#FFFFFF"/>
+
+    <!-- thanh tìm + chip (trạng thái chọn điểm) -->
+    <LinearLayout android:id="@+id/search_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_gravity="bottom" android:padding="16dp">
+        <LinearLayout android:id="@+id/search_bar" android:layout_width="match_parent" android:layout_height="60dp" android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/bg_card_dark" android:paddingStart="18dp" android:paddingEnd="14dp">
+            <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_search" app:tint="@color/muted"/>
+            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:text="Tìm địa điểm" android:textColor="@color/muted" android:textSize="18sp"/>
+        </LinearLayout>
+        <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:scrollbars="none">
+            <LinearLayout android:id="@+id/chips" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal"/>
+        </HorizontalScrollView>
+    </LinearLayout>
+
+    <!-- bảng kết quả tìm (phủ toàn màn) -->
+    <LinearLayout android:id="@+id/results_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/bg" android:visibility="gone" android:clickable="true" android:focusable="true" android:padding="16dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/bg_search" android:paddingStart="8dp" android:paddingEnd="8dp">
+            <ImageView android:id="@+id/results_back" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Đóng tìm kiếm" android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_back" app:tint="#FFFFFF"/>
+            <EditText android:id="@+id/query" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:background="@null" android:hint="Tìm địa điểm, địa chỉ…" android:textColorHint="@color/muted" android:textColor="#FFFFFF" android:textSize="16sp" android:singleLine="true" android:imeOptions="actionSearch" android:inputType="text"/>
+            <ImageView android:id="@+id/query_clear" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Xoá chữ" android:layout_width="40dp" android:layout_height="40dp" android:padding="10dp" android:src="@drawable/ic_close" app:tint="@color/muted"/>
+        </LinearLayout>
+        <TextView android:id="@+id/hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/muted" android:textSize="13sp" android:paddingStart="4dp" android:paddingTop="10dp" android:paddingBottom="6dp"/>
+        <ScrollView android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:paddingBottom="16dp"><LinearLayout android:id="@+id/results" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/></ScrollView>
+    </LinearLayout>
+
+    <!-- bảng xem trước tuyến -->
+    <LinearLayout android:id="@+id/preview_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_gravity="bottom" android:layout_margin="12dp" android:background="@drawable/bg_card_dark" android:padding="16dp" android:visibility="gone">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView android:id="@+id/p_name" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="19sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
+                <TextView android:id="@+id/p_addr" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/muted" android:textSize="14sp" android:maxLines="1" android:ellipsize="end"/>
+            </LinearLayout>
+            <ImageView android:id="@+id/p_star" android:layout_width="40dp" android:layout_height="40dp" android:padding="8dp" android:src="@drawable/ic_star_border" android:background="?attr/selectableItemBackgroundBorderless" app:tint="#FFFFFF"/>
+            <ImageView android:id="@+id/p_gmaps" android:layout_width="40dp" android:layout_height="40dp" android:padding="8dp" android:src="@drawable/ic_map" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Dẫn đường bằng Google Maps" app:tint="#FFFFFF"/>
+            <ImageView android:id="@+id/p_close" android:contentDescription="Đóng" android:layout_width="40dp" android:layout_height="40dp" android:padding="8dp" android:src="@drawable/ic_close" app:tint="#FFFFFF" android:background="@drawable/bg_round_dark" android:layout_marginStart="4dp"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/modes" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="12dp"/>
+        <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:scrollbars="none">
+            <LinearLayout android:id="@+id/alts" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal"/>
+        </HorizontalScrollView>
+        <TextView android:id="@+id/p_eta" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/muted" android:textSize="15sp" android:layout_marginTop="12dp" android:text="Dự kiến đến lúc …"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="12dp">
+            <LinearLayout android:id="@+id/p_band" android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp" android:orientation="horizontal" android:gravity="center" android:background="@drawable/bg_secondary">
+                <ImageView android:id="@+id/p_band_icon" android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_text" app:tint="#FFFFFF"/>
+                <TextView android:id="@+id/p_band_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="Band: Chữ" android:textColor="#FFFFFF" android:textSize="15sp"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/p_start" android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp" android:orientation="horizontal" android:gravity="center" android:layout_marginStart="10dp" android:background="@drawable/bg_primary">
+                <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_navigate" app:tint="#FFFFFF"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:text="Bắt đầu" android:textColor="#FFFFFF" android:textSize="18sp" android:textStyle="bold"/>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+    <ProgressBar android:id="@+id/busy" android:layout_width="40dp" android:layout_height="40dp" android:layout_gravity="center" android:visibility="gone"/>
+</FrameLayout>
